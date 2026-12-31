@@ -134,8 +134,26 @@ class Cases(unittest.TestCase):
         self.write("id\n" + "a\n" * 50000, "id\n" + "a\n" * 50000)
         self.assertEqual(self.report()["rows"]["full"], 2500000000)
 
+    def test_matched_composite_keys(self):
+        self.write(
+            "id,area\na,N\na,N\na,S\na,S\nb,N\nc,\nd,S\n",
+            "id,area\na,N\na,N\na,N\na,S\na,S\nb,N\nc,\ne,S\n",
+        )
+        # Two repeated keys and a singleton produce 6 + 4 + 1 pairs.
+        code, out, err = self.run_cli("--key", "area", "--json")
+        self.assertEqual((code, err), (0, ""))
+        report = json.loads(out)
+        self.assertEqual(report["matched_keys"], 3)
+        self.assertEqual(report["many_to_many_keys"], 2)
+        self.assertEqual(report["rows"]["inner"], 11)
+
+    def test_disjoint_keys(self):
+        self.write("id\na\n", "id\nb\n")
+        self.assertEqual(self.report()["matched_keys"], 0)
+
     def test_no_rows(self):
         self.write("id,n\n", "id\n")
+        self.assertEqual(self.report()["matched_keys"], 0)
         self.assertEqual(self.report(amount="n")["cents"]["left"], 0)
         self.assertEqual(self.run_cli("--max-rows", "0", "--unique", "both")[0], 0)
 
@@ -197,6 +215,10 @@ class Cases(unittest.TestCase):
                     with path.open("w", newline="") as stream:
                         csv.writer(stream).writerows([("id", "n"), *rows])
                 report = self.report(amount="n")
+                distinct = db.execute(
+                    "SELECT count(DISTINCT id) FROM a JOIN b USING(id)"
+                ).fetchone()[0]
+                self.assertEqual(report["matched_keys"], distinct)
                 for kind in ("inner", "left"):
                     count, total = db.execute(
                         f"SELECT count(*),coalesce(sum(a.n),0) FROM a {kind} JOIN b USING(id)"

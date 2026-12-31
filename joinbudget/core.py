@@ -118,15 +118,17 @@ def analyze(
     a = _scan(left, "left", keys, delimiter, amount, blanks)
     b = _scan(right, "right", right_keys, delimiter, None, blanks)
     left_stats, right_stats = a.describe(b), b.describe(a)
-    pairs = both_many = largest = 0
+    pairs = matched = both_many = largest = 0
     for k, n in a.counts.items():
         m = b.counts[k]
         pairs += n * m
+        matched += m > 0
         both_many += n > 1 and m > 1
         largest = max(largest, n * m)
     result = {
         "left": left_stats,
         "right": right_stats,
+        "matched_keys": matched,
         "many_to_many_keys": both_many,
         "largest_key_pairs": largest,
         "rows": {
